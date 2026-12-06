@@ -118,7 +118,7 @@ def main():
     for url in EPG_SOURCES:
         try:
             downloaded = fetch(url, limit=MAX_EPG_BYTES)
-            data = gzip.decompress(downloaded) if downloaded[:2] == b"\\x1f\\x8b" else downloaded
+            data = gzip.decompress(downloaded) if downloaded[:2] == bytes((31, 139)) else downloaded
             if len(data) > 200 * 1024 * 1024:
                 raise ValueError("Decompressed EPG exceeds 200 MiB safety limit")
             root = ET.fromstring(data)
