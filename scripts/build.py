@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
+import gzip
 import json
 import re
 import time
@@ -15,7 +16,7 @@ PLAYLIST_SOURCES = [
     ("iptv-org RU", "https://iptv-org.github.io/iptv/countries/ru.m3u"),
 ]
 EPG_SOURCES = [
-    "https://iptv-epg.org/files/epg-ru.xml",
+    "https://iptv-epg.org/files/epg-ru.xml.gz",
     "https://iptv-org.github.io/epg/guides/ru/tv.yandex.ru.epg.xml",
 ]
 USER_AGENT = "TV-SMART-LAB-FREE-TV/1.0 (+https://github.com/lysenko794-ai/tv-smart-lab-free-tv)"
@@ -116,7 +117,10 @@ def main():
     best_epg = None
     for url in EPG_SOURCES:
         try:
-            data = fetch(url, limit=MAX_EPG_BYTES)
+            downloaded = fetch(url, limit=MAX_EPG_BYTES)
+            data = gzip.decompress(downloaded) if downloaded[:2] == b"\\x1f\\x8b" else downloaded
+            if len(data) > 200 * 1024 * 1024:
+                raise ValueError("Decompressed EPG exceeds 200 MiB safety limit")
             root = ET.fromstring(data)
             channel_ids = {
                 node.attrib.get("id", "").strip()
