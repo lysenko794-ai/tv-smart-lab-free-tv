@@ -97,7 +97,7 @@ def main():
     checked_urls = {item["url"] for item in checked}
     checked = [item for item in unique if item["url"] in checked_urls]
 
-    m3u_lines = ["#EXTM3U"]
+    m3u_lines = ['#EXTM3U url-tvg="https://lysenko794-ai.github.io/tv-smart-lab-free-tv/epg.xml"']
     for item in checked:
         m3u_lines.extend([item["info"], item["url"]])
     (OUT / "tv-smart-lab.m3u").write_text("\n".join(m3u_lines) + "\n", encoding="utf-8")
