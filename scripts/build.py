@@ -15,6 +15,7 @@ PLAYLIST_SOURCES = [
     ("iptv-org RU", "https://iptv-org.github.io/iptv/countries/ru.m3u"),
 ]
 EPG_SOURCES = [
+    "https://iptv-epg.org/files/epg-ru.xml",
     "https://iptv-org.github.io/epg/guides/ru/tv.yandex.ru.epg.xml",
 ]
 USER_AGENT = "TV-SMART-LAB-FREE-TV/1.0 (+https://github.com/lysenko794-ai/tv-smart-lab-free-tv)"
@@ -102,19 +103,42 @@ def main():
         m3u_lines.extend([item["info"], item["url"]])
     (OUT / "tv-smart-lab.m3u").write_text("\n".join(m3u_lines) + "\n", encoding="utf-8")
 
+    # Select the valid EPG with the best exact tvg-id coverage.
+    playlist_ids = set()
+    for item in checked:
+        match = re.search(r'tvg-id="([^"]+)"', item["info"], re.IGNORECASE)
+        if match and match.group(1).strip():
+            playlist_ids.add(match.group(1).strip())
+
     epg_ok, epg_bytes, epg_url = False, 0, None
+    epg_channel_count, epg_program_count = 0, 0
+    epg_match_count, epg_coverage = 0, 0.0
+    best_epg = None
     for url in EPG_SOURCES:
         try:
             data = fetch(url, limit=MAX_EPG_BYTES)
-            # Parse before publishing to avoid serving malformed XML.
-            ET.fromstring(data)
-            (OUT / "epg.xml").write_bytes(data)
-            epg_ok, epg_bytes, epg_url = True, len(data), url
-            break
+            root = ET.fromstring(data)
+            channel_ids = {
+                node.attrib.get("id", "").strip()
+                for node in root.findall("channel")
+                if node.attrib.get("id", "").strip()
+            }
+            program_count = len(root.findall("programme"))
+            matches = len(playlist_ids.intersection(channel_ids))
+            coverage = round(matches / len(playlist_ids) * 100, 1) if playlist_ids else 0.0
+            candidate = (matches, program_count, data, url, len(channel_ids), coverage)
+            if best_epg is None or candidate[:2] > best_epg[:2]:
+                best_epg = candidate
         except Exception as exc:
             warnings.append(f"EPG source failed ({url}): {exc}")
 
-    if not epg_ok:
+    if best_epg is not None:
+        epg_match_count, epg_program_count, data, epg_url, epg_channel_count, epg_coverage = best_epg
+        (OUT / "epg.xml").write_bytes(data)
+        epg_ok, epg_bytes = True, len(data)
+        if epg_match_count == 0:
+            warnings.append("EPG loaded, but no exact tvg-id matches were found.")
+    else:
         empty = b'<?xml version="1.0" encoding="UTF-8"?>\n<tv></tv>\n'
         (OUT / "epg.xml").write_bytes(empty)
 
@@ -134,6 +158,11 @@ def main():
             "ok": epg_ok,
             "bytes": epg_bytes,
             "source": epg_url,
+            "channels": epg_channel_count,
+            "programmes": epg_program_count,
+            "playlist_ids": len(playlist_ids),
+            "matched_channels": epg_match_count,
+            "coverage_percent": epg_coverage,
             "url": "epg.xml",
         },
         "warnings": warnings,
@@ -154,8 +183,11 @@ small{color:#9eacc0}.notice{border-left:3px solid #e4b65b;padding-left:14px}
 <h1>TV SMART LAB FREE TV</h1><p>Открытый каталог IPTV с автоматической сборкой плейлиста и телепрограммы.</p>
 <div class="links"><a href="./tv-smart-lab.m3u">Скачать единый M3U-плейлист</a>
 <a href="./epg.xml">Открыть XMLTV EPG</a><a href="./status.json">Статус последнего обновления</a></div>
-<p class="notice">Публичная доступность потока не подтверждает право на его ретрансляцию. Проверка URL — техническая и не гарантирует воспроизведение в вашем регионе или на конкретном устройстве.</p>
-<small>Обновление запускается GitHub Actions примерно каждые 6 часов.</small>
+<section><h2>Последняя сборка</h2>
+<p>Каналов в итоговом плейлисте: <b>{len(checked)}</b>. Успешная HTTP-проверка: <b>{len(checked)}</b>.</p>
+<p>EPG: <b>{epg_program_count}</b> передач, каналов в справочнике: <b>{epg_channel_count}</b>, совпадений по tvg-id: <b>{epg_match_count} из {len(playlist_ids)}</b> ({epg_coverage}%).</p></section>
+<p class="notice">Публичная доступность потока не подтверждает право на его ретрансляцию. Проверка URL — техническая и не гарантирует воспроизведение в вашем регионе или на конкретном устройстве. Условия использования EPG необходимо проверять у поставщика данных.</p>
+<small>Обновление запускается GitHub Actions примерно каждые 6 часов. Подробная статистика: <a href="./status.json">status.json</a>.</small>
 </main></body></html>"""
     (OUT / "index.html").write_text(html, encoding="utf-8")
     print(json.dumps(status, ensure_ascii=False, indent=2))
