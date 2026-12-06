@@ -189,6 +189,13 @@ small{color:#9eacc0}.notice{border-left:3px solid #e4b65b;padding-left:14px}
 <p class="notice">Публичная доступность потока не подтверждает право на его ретрансляцию. Проверка URL — техническая и не гарантирует воспроизведение в вашем регионе или на конкретном устройстве. Условия использования EPG необходимо проверять у поставщика данных.</p>
 <small>Обновление запускается GitHub Actions примерно каждые 6 часов. Подробная статистика: <a href="./status.json">status.json</a>.</small>
 </main></body></html>"""
+    html = html.replace("{len(checked)}", str(len(checked)), 1)
+    html = html.replace("{len(checked)}", str(len(checked)), 1)
+    html = html.replace("{epg_program_count}", str(epg_program_count))
+    html = html.replace("{epg_channel_count}", str(epg_channel_count))
+    html = html.replace("{epg_match_count}", str(epg_match_count))
+    html = html.replace("{len(playlist_ids)}", str(len(playlist_ids)))
+    html = html.replace("{epg_coverage}", str(epg_coverage))
     (OUT / "index.html").write_text(html, encoding="utf-8")
     print(json.dumps(status, ensure_ascii=False, indent=2))
 
